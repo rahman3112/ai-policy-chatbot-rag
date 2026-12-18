@@ -5,5 +5,8 @@ import java.util.List;
 /** Chat-completion abstraction so the provider (Gemini, OpenAI, fake...) can be swapped by config. */
 public interface LlmClient {
 
-    LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens);
+    /**
+     * @param reasoningEffort provider thinking level ("minimal", "low", ...); null = provider default
+     */
+    LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens, String reasoningEffort);
 }

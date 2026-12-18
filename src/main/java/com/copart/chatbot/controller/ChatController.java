@@ -3,6 +3,8 @@ package com.copart.chatbot.controller;
 import com.copart.chatbot.dto.ChatRequest;
 import com.copart.chatbot.dto.ChatResponse;
 import com.copart.chatbot.service.ChatService;
+import com.copart.chatbot.usage.UserIdResolver;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,7 +22,7 @@ public class ChatController {
     }
 
     @PostMapping
-    public ChatResponse chat(@Valid @RequestBody ChatRequest request) {
-        return chatService.chat(request);
+    public ChatResponse chat(@Valid @RequestBody ChatRequest request, HttpServletRequest http) {
+        return chatService.chat(request, UserIdResolver.resolve(http));
     }
 }

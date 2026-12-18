@@ -1,0 +1,51 @@
+# Configuration example (copy of src/main/resources/application.yml with comments).
+# The API key is NEVER stored here: set the GEMINI_API_KEY environment variable.
+server:
+  port: 8081
+
+ai:
+  provider: gemini                # gemini | fake (offline stub, no key needed)
+  mode: optimized                 # optimized | baseline
+  base-url: https://generativelanguage.googleapis.com/v1beta/openai   # any OpenAI-compatible API
+  api-key: ${GEMINI_API_KEY:}
+  chat-model: gemini-3.5-flash-lite
+  embedding-model: gemini-embedding-001
+  reasoning-effort: minimal       # limits hidden "thinking" tokens (billed as output)
+  knowledge-base-location: classpath:knowledge-base/*.txt
+
+  # Token limits (required by the assignment)
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-history-tokens: 1200
+
+  # Retrieval
+  top-k: 8                        # candidates fetched from the vector store
+  similarity-threshold: 0.65      # below = not relevant (measured with GET /api/rag/search)
+  dedup-similarity-threshold: 0.95
+  history-window: 5               # recent user/assistant exchanges sent verbatim
+
+  # Experiment
+  baseline-top-k: 10
+  experiment-enabled: true
+
+  # Pricing: configuration, not code (USD per 1K tokens)
+  pricing:
+    input-cost-per-1k-tokens: 0.0003
+    output-cost-per-1k-tokens: 0.0025
+
+  # Per-user daily budget
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
+
+rate-limit:
+  requests-per-minute: 10
+
+app:
+  cors:
+    allowed-origins: http://localhost:8081
+
+# To use another provider, change base-url / chat-model / embedding-model / key, e.g.
+#   OpenAI: base-url https://api.openai.com/v1, chat-model gpt-4o-mini, embedding-model text-embedding-3-small
+#   Ollama: base-url http://localhost:11434/v1, chat-model llama3.2, embedding-model nomic-embed-text

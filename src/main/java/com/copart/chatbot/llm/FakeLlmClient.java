@@ -23,14 +23,16 @@ public class FakeLlmClient implements LlmClient {
 
     private final TokenCounter tokenCounter;
     private final AtomicInteger calls = new AtomicInteger();
+    private volatile List<ChatMessage> lastMessages = List.of();
 
     public FakeLlmClient(TokenCounter tokenCounter) {
         this.tokenCounter = tokenCounter;
     }
 
     @Override
-    public LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens) {
+    public LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens, String reasoningEffort) {
         calls.incrementAndGet();
+        lastMessages = List.copyOf(messages);
         String answer = PromptBuilder.NOT_FOUND;
         for (ChatMessage m : messages) {
             Matcher matcher = FIRST_EXCERPT.matcher(m.content());
@@ -44,5 +46,10 @@ public class FakeLlmClient implements LlmClient {
 
     public int callCount() {
         return calls.get();
+    }
+
+    /** The exact messages sent on the most recent call (lets tests inspect history/context trimming). */
+    public List<ChatMessage> lastMessages() {
+        return lastMessages;
     }
 }

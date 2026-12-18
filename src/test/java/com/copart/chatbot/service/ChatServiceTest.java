@@ -21,7 +21,7 @@ class ChatServiceTest {
 
     @Test
     void knownAnswerIsGroundedWithSourceAndUsage() {
-        ChatResponse r = chatService.chat(new ChatRequest(null, "How many annual leave days do I get?"));
+        ChatResponse r = chatService.chat(new ChatRequest(null, "How many annual leave days do I get?"), "user:test");
 
         assertThat(r.answer()).contains("24");
         assertThat(r.sources()).containsExactly("Leave_Policy.txt");
@@ -37,7 +37,7 @@ class ChatServiceTest {
     void unsupportedQuestionReturnsNotFoundWithoutCallingTheLlm() {
         int callsBefore = fakeLlm.callCount();
 
-        ChatResponse r = chatService.chat(new ChatRequest(null, "What is the CEO's salary?"));
+        ChatResponse r = chatService.chat(new ChatRequest(null, "What is the CEO's salary?"), "user:test");
 
         assertThat(r.answer()).isEqualTo(PromptBuilder.NOT_FOUND);
         assertThat(r.sources()).isEmpty();

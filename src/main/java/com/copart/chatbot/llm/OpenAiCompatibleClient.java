@@ -1,18 +1,21 @@
 package com.copart.chatbot.llm;
 
 import com.copart.chatbot.config.AiProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,19 +33,23 @@ public class OpenAiCompatibleClient implements LlmClient, EmbeddingClient {
 
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleClient.class);
     private static final int EMBEDDING_BATCH_SIZE = 50;
+    private static final int MAX_ATTEMPTS = 3;
 
     private final AiProperties ai;
     private final RestClient rest;
+    private final ObjectMapper mapper;
 
-    public OpenAiCompatibleClient(AiProperties ai, RestClient.Builder builder) {
+    public OpenAiCompatibleClient(AiProperties ai, RestClient.Builder builder, ObjectMapper mapper) {
         if (!ai.isApiKeyConfigured()) {
             throw new IllegalStateException(
                     "No API key found. Set the GEMINI_API_KEY environment variable, or run with ai.provider=fake.");
         }
         this.ai = ai;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(10));
-        factory.setReadTimeout(Duration.ofSeconds(60));
+        this.mapper = mapper;
+        // JDK HttpClient (HTTP/2 capable) instead of HttpURLConnection
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofSeconds(45));
         this.rest = builder
                 .baseUrl(stripTrailingSlash(ai.baseUrl()))
                 .requestFactory(factory)
@@ -54,15 +61,15 @@ public class OpenAiCompatibleClient implements LlmClient, EmbeddingClient {
     }
 
     @Override
-    public LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens) {
+    public LlmResponse chat(List<ChatMessage> messages, int maxOutputTokens, String reasoningEffort) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", ai.chatModel());
         body.put("messages", messages.stream()
                 .map(m -> Map.of("role", m.role(), "content", m.content()))
                 .toList());
         body.put("max_tokens", maxOutputTokens);
-        if (ai.reasoningEffort() != null && !ai.reasoningEffort().isBlank()) {
-            body.put("reasoning_effort", ai.reasoningEffort());
+        if (reasoningEffort != null && !reasoningEffort.isBlank()) {
+            body.put("reasoning_effort", reasoningEffort);
         }
 
         JsonNode res = post("/chat/completions", body);
@@ -106,19 +113,51 @@ public class OpenAiCompatibleClient implements LlmClient, EmbeddingClient {
         return result;
     }
 
+    /**
+     * POST with a small retry for transient provider problems (429, 5xx, empty or non-JSON body).
+     * The body is read as text and parsed here, so an unexpected Content-Type can't break parsing.
+     */
     private JsonNode post(String path, Object body) {
-        try {
-            JsonNode res = rest.post().uri(path).body(body).retrieve().body(JsonNode.class);
-            if (res == null) {
-                throw new LlmException("Empty response from " + path);
+        LlmException last = null;
+        for (int attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            long start = System.currentTimeMillis();
+            try {
+                String raw = rest.post().uri(path).body(body).retrieve().body(String.class);
+                if (raw == null || raw.isBlank()) {
+                    throw new LlmException("Empty response from " + path);
+                }
+                try {
+                    return mapper.readTree(raw);
+                } catch (JsonProcessingException e) {
+                    throw new LlmException("Non-JSON response from " + path + ": " + abbreviate(raw));
+                }
+            } catch (RestClientResponseException e) {
+                int status = e.getStatusCode().value();
+                // Log status + provider message only; never the prompt or the key.
+                last = new LlmException("Provider call " + path + " failed: HTTP " + status + " "
+                        + abbreviate(e.getResponseBodyAsString()), e);
+                if (status != 429 && status < 500) {
+                    throw last; // 4xx other than rate limit: retrying won't help
+                }
+            } catch (LlmException e) {
+                last = e;
+            } catch (RestClientException e) {
+                last = new LlmException("Provider call " + path + " failed: " + e.getMessage(), e);
             }
-            return res;
-        } catch (RestClientResponseException e) {
-            // Log status + provider message only; never the prompt or the key.
-            throw new LlmException("Provider call " + path + " failed: HTTP " + e.getStatusCode().value()
-                    + " " + abbreviate(e.getResponseBodyAsString()), e);
-        } catch (RestClientException e) {
-            throw new LlmException("Provider call " + path + " failed: " + e.getMessage(), e);
+            log.warn("Attempt {}/{} for {} failed after {} ms: {}", attempt, MAX_ATTEMPTS, path,
+                    System.currentTimeMillis() - start, last.getMessage());
+            if (attempt < MAX_ATTEMPTS) {
+                sleep(2000L * attempt);
+            }
+        }
+        throw last;
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 

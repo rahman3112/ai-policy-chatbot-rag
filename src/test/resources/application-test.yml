@@ -5,3 +5,7 @@ ai:
   # bag-of-words fake embeddings score lower than real embeddings
   similarity-threshold: 0.2
   dedup-similarity-threshold: 0.9
+  experiment-enabled: false
+# generous rate limit so ordinary tests don't trip it (RateLimitTest overrides this)
+rate-limit:
+  requests-per-minute: 1000
