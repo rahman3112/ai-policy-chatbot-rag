@@ -1,0 +1,7 @@
+# Test overrides: never call the real LLM from unit tests
+ai:
+  provider: fake
+  api-key: test-key-not-real
+  # bag-of-words fake embeddings score lower than real embeddings
+  similarity-threshold: 0.2
+  dedup-similarity-threshold: 0.9

@@ -1,0 +1,46 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: ai-policy-chatbot-rag
+
+ai:
+  provider: gemini            # gemini | fake (fake = offline, no API key needed)
+  mode: optimized             # optimized | baseline
+
+  # Gemini's OpenAI-compatible endpoint. Swap base-url/models/key to use OpenAI, Groq or Ollama.
+  base-url: https://generativelanguage.googleapis.com/v1beta/openai
+  api-key: ${GEMINI_API_KEY:}  # environment variable - never commit the key
+  chat-model: gemini-3.8-flash
+  embedding-model: gemini-embedding-001
+  reasoning-effort: low       # lowest level gemini-3.8-flash accepts; keeps "thinking" tokens (billed as output) down
+
+  knowledge-base-location: classpath:knowledge-base/*.txt
+
+  max-input-tokens: 4000
+  max-output-tokens: 500
+  max-context-chunks: 5
+  max-history-tokens: 1200
+
+  top-k: 8                    # candidates fetched from the vector store
+  similarity-threshold: 0.5   # below this a chunk is "not relevant" (tune with GET /api/rag/search)
+  dedup-similarity-threshold: 0.95
+  history-window: 5           # last 5 user/assistant exchanges
+
+  # Prices are configuration, not code. Set these from https://ai.google.dev/pricing
+  # for the chosen chat model (USD per 1K tokens). Free tier is billed at $0.
+  pricing:
+    input-cost-per-1k-tokens: 0.0003
+    output-cost-per-1k-tokens: 0.0025
+
+  budget:
+    max-daily-tokens-per-user: 10000
+    max-daily-cost-per-user: 0.10
+
+rate-limit:
+  requests-per-minute: 10
+
+logging:
+  level:
+    com.copart.chatbot: INFO

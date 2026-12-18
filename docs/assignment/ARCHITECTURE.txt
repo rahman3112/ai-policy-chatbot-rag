@@ -1,0 +1,33 @@
+[User]
+   |
+   v
+[Chat API - Spring Boot]
+   |
+   +--> [Rate Limit Check]
+   |
+   +--> [Daily Token/Cost Budget Check]
+   |
+   v
+[Query Processing]
+   |
+   v
+[Vector Search] ---> [Knowledge Base]
+   |
+   v
+[Context Dedup + Token Budget]
+   |
+   +--> [Conversation Memory / Summary]
+   |
+   v
+[Prompt Builder]
+   |
+   v
+[LLM API]
+   |
+   +--> [Token Usage + Cost Calculator]
+   |
+   v
+[Answer + Sources]
+   |
+   v
+[Usage Metrics]
